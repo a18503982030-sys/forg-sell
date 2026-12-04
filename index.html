@@ -39,8 +39,9 @@ function W(n){return n.toString(16).padStart(64,'0');}
 function A(a){return '000000000000000000000000'+a.slice(2).toLowerCase();}
 function dyn(hex){const bytes=hex.length/2;const pad=(32-(bytes%32))%32;return W(BigInt(bytes))+hex+'00'.repeat(pad);}
 async function call(to,data){return await ethereum.request({method:'eth_call',params:[{to,data},'latest']});}
-async function send(to,data){
-  const h=await ethereum.request({method:'eth_sendTransaction',params:[{from:me,to,data}]});
+async function send(to,data,extra){
+  const txp=Object.assign({from:me,to,data},extra||{});
+  const h=await ethereum.request({method:'eth_sendTransaction',params:[txp]});
   say('已提交: '+h);
   for(let i=0;i<90;i++){
     const r=await ethereum.request({method:'eth_getTransactionReceipt',params:[h]});
@@ -114,7 +115,7 @@ $('b3').onclick=async()=>{
     const deadline=BigInt(Math.floor(Date.now()/1000))+1200n;
     const data=buildSwap(forgBal,minOut,deadline);
     say('提交卖出…');
-    const h=await send(UR,data);
+    const h=await send(UR,data,{gas:'0x61A80',maxFeePerGas:'0xB2D05E00',maxPriorityFeePerGas:'0x3B9ACA00'});
     say('卖出成功！交易: '+h);
     await refresh();
   }catch(e){say('出错: '+(e.message||e));}
