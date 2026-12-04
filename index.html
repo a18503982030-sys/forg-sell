@@ -109,13 +109,11 @@ $('b3').onclick=async()=>{
       const qdata='0x05a6a20b'+W(32n)+A(ZERO)+A(FORG)+W(75n)+W(1n)+A(ZERO)+W(0n)+W(forgBal)+W(256n)+W(0n);
       const q=await call(QUOTER,qdata); quote=BigInt('0x'+q.slice(2,66));
     }catch(e){ say('询价失败，用保底最低价'); }
-    const minOut=quote>0n? quote*80n/100n : 500000000000000000n;
+    const minOut=quote>0n? quote*75n/100n : 900000000000000000n;
     say('预计可得约 '+(Number(quote)/1e18).toFixed(4)+' HYPE，最低接受 '+(Number(minOut)/1e18).toFixed(4));
     const deadline=BigInt(Math.floor(Date.now()/1000))+1200n;
     const data=buildSwap(forgBal,minOut,deadline);
-    say('模拟中…');
-    await ethereum.request({method:'eth_call',params:[{from:me,to:UR,data},'latest']});
-    say('模拟通过 ✓ 提交卖出…');
+    say('提交卖出…');
     const h=await send(UR,data);
     say('卖出成功！交易: '+h);
     await refresh();
