@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FORG 卖出</title>
+<style>
+body{background:#0b0e1a;color:#eef;font-family:-apple-system,sans-serif;padding:18px;margin:0}
+h2{font-size:20px;margin:6px 0 2px}
+.sub{color:#9ab;font-size:13px;margin-bottom:14px}
+button{display:block;width:100%;padding:16px;margin:10px 0;font-size:17px;border:0;border-radius:12px;background:#f5b93f;color:#111;font-weight:700}
+button:disabled{background:#3a4157;color:#889}
+button.done{background:#2e7d4f;color:#fff}
+#log{background:#12172b;border-radius:10px;padding:12px;font-size:13px;line-height:1.7;white-space:pre-wrap;word-break:break-all;min-height:120px}
+.kv{font-size:14px;line-height:1.9}
+</style>
+</head>
+<body>
+<h2>卖出 FORG → HYPE</h2>
+<div class="sub">Elysium 链 · 官方 Uniswap v4 路由 · 只操作你连接的钱包</div>
+<div class="kv" id="info">未连接</div>
+<button id="b0">1 · 连接钱包</button>
+<button id="b1" disabled>2 · 授权一（FORG 给 Permit2）</button>
+<button id="b2" disabled>3 · 授权二（Permit2 给路由器）</button>
+<button id="b3" disabled>4 · 卖出全部 FORG</button>
+<div id="log">等待连接…</div>
+<script>
+const FORG='0xbdfbbf16cffde1937d0c2d5d6934d95a551cd5e5';
+const PERMIT2='0x000000000022D473030F116dDEE9F6B43aC78BA3';
+const UR='0x1B341FDD55d56F8E08409A2C25DDFad93Eb03C1a';
+const QUOTER='0x379F556c5a748BD7Cc9baF0F7A344094Ac1814f5';
+const ZERO='0x0000000000000000000000000000000000000000';
+const U256MAX=(1n<<256n)-1n, U160MAX=(1n<<160n)-1n;
+let me=null, forgBal=0n;
+const $=id=>document.getElementById(id);
+const logEl=$('log');
+function say(s){logEl.textContent+= '\n'+s; window.scrollTo(0,document.body.scrollHeight);}
+function W(n){return n.toString(16).padStart(64,'0');}
+function A(a){return '000000000000000000000000'+a.slice(2).toLowerCase();}
+function dyn(hex){const bytes=hex.length/2;const pad=(32-(bytes%32))%32;return W(BigInt(bytes))+hex+'00'.repeat(pad);}
+async function call(to,data){return await ethereum.request({method:'eth_call',params:[{to,data},'latest']});}
+async function send(to,data){
+  const h=await ethereum.request({method:'eth_sendTransaction',params:[{from:me,to,data}]});
+  say('已提交: '+h);
+  for(let i=0;i<90;i++){
+    const r=await ethereum.request({method:'eth_getTransactionReceipt',params:[h]});
+    if(r){ if(r.status!=='0x1') throw new Error('交易失败 '+h); say('已确认 ✓'); return h;}
+    await new Promise(r=>setTimeout(r,2000));
+  }
+  throw new Error('等待确认超时 '+h);
+}
+async function refresh(){
+  const bal=await call(FORG,'0x70a08231'+A(me)); forgBal=BigInt(bal);
+  const a1=BigInt(await call(FORG,'0xdd62ed3e'+A(me)+A(PERMIT2)));
+  const a2=await call(PERMIT2,'0x927da105'+A(me)+A(FORG)+A(UR));
+  const p2amt=BigInt('0x'+a2.slice(2,66)); const p2exp=BigInt('0x'+a2.slice(66,130));
+  const hype=BigInt(await ethereum.request({method:'eth_getBalance',params:[me,'latest']}));
+  $('info').innerHTML='钱包: '+me.slice(0,8)+'…'+me.slice(-4)+'<br>FORG 余额: '+(forgBal/10n**18n).toString()+'<br>HYPE 余额: '+(Number(hype)/1e18).toFixed(5);
+  const now=BigInt(Math.floor(Date.now()/1000));
+  const ok1=a1>=forgBal&&forgBal>0n, ok2=p2amt>=forgBal&&p2exp>now&&forgBal>0n;
+  $('b1').disabled=ok1; $('b1').className=ok1?'done':''; $('b1').textContent=ok1?'2 · 授权一 ✓ 已完成':'2 · 授权一（FORG 给 Permit2）';
+  $('b2').disabled=ok2||!ok1; $('b2').className=ok2?'done':''; $('b2').textContent=ok2?'3 · 授权二 ✓ 已完成':'3 · 授权二（Permit2 给路由器）';
+  $('b3').disabled=!(ok1&&ok2);
+  return {ok1,ok2};
+}
+$('b0').onclick=async()=>{
+  try{
+    if(!window.ethereum){say('没检测到钱包，请在 MetaMask 浏览器里打开本页');return;}
+    const accs=await ethereum.request({method:'eth_requestAccounts'});
+    me=accs[0];
+    const cid=await ethereum.request({method:'eth_chainId'});
+    if(cid!=='0x1863d'){
+      say('正在切换到 Elysium…');
+      await ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x1863d'}]});
+    }
+    say('已连接: '+me);
+    await refresh();
+  }catch(e){say('出错: '+(e.message||e));}
+};
+$('b1').onclick=async()=>{
+  try{ say('授权一提交中…'); await send(FORG,'0x095ea7b3'+A(PERMIT2)+W(U256MAX)); await refresh(); }
+  catch(e){say('出错: '+(e.message||e));}
+};
+$('b2').onclick=async()=>{
+  try{ const exp=BigInt(Math.floor(Date.now()/1000))+30n*24n*3600n;
+    say('授权二提交中…'); await send(PERMIT2,'0x87517c45'+A(FORG)+A(UR)+W(U160MAX)+W(exp)); await refresh(); }
+  catch(e){say('出错: '+(e.message||e));}
+};
+function buildSwap(amountIn,minOut,deadline){
+  const p0=W(32n)+A(ZERO)+A(FORG)+W(75n)+W(1n)+A(ZERO)+W(0n)+W(amountIn)+W(minOut)+W(288n)+W(0n);
+  const p1=A(FORG)+W(amountIn);
+  const p2=A(ZERO)+W(0n);
+  const d0=dyn(p0),d1=dyn(p1),d2=dyn(p2);
+  const offs=[96n,96n+BigInt(d0.length/2),96n+BigInt(d0.length/2)+BigInt(d1.length/2)];
+  const params=W(3n)+W(offs[0])+W(offs[1])+W(offs[2])+d0+d1+d2;
+  const dAct=dyn('060c0f');
+  const v4=W(64n)+W(64n+BigInt(dAct.length/2))+dAct+params;
+  const dCmd=dyn('10');
+  const inputs=W(1n)+W(32n)+dyn(v4);
+  return '0x3593564c'+W(96n)+W(96n+BigInt(dCmd.length/2))+W(deadline)+dCmd+inputs;
+}
+$('b3').onclick=async()=>{
+  try{
+    await refresh();
+    if(forgBal<=0n){say('FORG 余额为 0');return;}
+    say('询价中…');
+    let quote=0n;
+    try{
+      const qdata='0x05a6a20b'+W(32n)+A(ZERO)+A(FORG)+W(75n)+W(1n)+A(ZERO)+W(0n)+W(forgBal)+W(288n)+W(0n);
+      const q=await call(QUOTER,qdata); quote=BigInt('0x'+q.slice(2,66));
+    }catch(e){ say('询价失败，用保底最低价'); }
+    const minOut=quote>0n? quote*80n/100n : 500000000000000000n;
+    say('预计可得约 '+(Number(quote)/1e18).toFixed(4)+' HYPE，最低接受 '+(Number(minOut)/1e18).toFixed(4));
+    const deadline=BigInt(Math.floor(Date.now()/1000))+1200n;
+    const data=buildSwap(forgBal,minOut,deadline);
+    say('模拟中…');
+    await ethereum.request({method:'eth_call',params:[{from:me,to:UR,data},'latest']});
+    say('模拟通过 ✓ 提交卖出…');
+    const h=await send(UR,data);
+    say('卖出成功！交易: '+h);
+    await refresh();
+  }catch(e){say('出错: '+(e.message||e));}
+};
+</script>
+</body>
+</html>
