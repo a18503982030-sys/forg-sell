@@ -106,7 +106,7 @@ $('b3').onclick=async()=>{
     say('询价中…');
     let quote=0n;
     try{
-      const qdata='0x05a6a20b'+W(32n)+A(ZERO)+A(FORG)+W(75n)+W(1n)+A(ZERO)+W(0n)+W(forgBal)+W(288n)+W(0n);
+      const qdata='0x05a6a20b'+W(32n)+A(ZERO)+A(FORG)+W(75n)+W(1n)+A(ZERO)+W(0n)+W(forgBal)+W(256n)+W(0n);
       const q=await call(QUOTER,qdata); quote=BigInt('0x'+q.slice(2,66));
     }catch(e){ say('询价失败，用保底最低价'); }
     const minOut=quote>0n? quote*80n/100n : 500000000000000000n;
